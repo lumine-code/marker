@@ -47,6 +47,21 @@ describe("cursors layer", () => {
     expect(layer.items).toEqual([{ row: 0 }, { row: 10 }, { row: 20 }]);
   });
 
+  it("reprojects the cursor marker on rewrap without a buffer position change", () => {
+    editor.setText(`${"word ".repeat(20)}\n`.repeat(50));
+    editor.setSoftWrapped(true);
+    editor.setCursorBufferPosition([10, 0], { autoscroll: false });
+    handle.updateSync();
+    const [before] = layer.items;
+
+    editor.displayLayer.reset({ softWrapColumn: 20 });
+    lumine.views.performDocumentUpdate();
+
+    expect(layer.items).toEqual([{ row: editor.getCursorScreenPosition().row }]);
+    expect(layer.items[0].row).toBeGreaterThan(before.row);
+    expect(editor.getCursorBufferPosition().toArray()).toEqual([10, 0]);
+  });
+
   it("merges cursors on adjacent rows into a single ranged item", () => {
     editor.setCursorScreenPosition([5, 0]);
     editor.addCursorAtScreenPosition([6, 0]);

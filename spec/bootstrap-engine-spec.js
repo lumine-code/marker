@@ -33,7 +33,9 @@ describe("marker engine module identity", () => {
     const handle = service.attach(editor);
     const engine = currentRequire()("./lib/registry");
     const legacy = currentRequire()("./lib/layer");
-    expect(handle.set instanceof legacy.LayerSet).toBe(true);
+    const set = pack.mainModule.registry.sets.get(editor);
+    expect(set instanceof legacy.LayerSet).toBe(true);
+    expect(handle.layerFor("cursors")).toBe(set.layers.get("cursors"));
     expect(handle.layerFor("cursors") instanceof legacy.Layer).toBe(true);
     expect(legacy.LayerSet).toBe(engine.LayerSet);
     expect(Object.keys(legacy)).toEqual(["Layer", "LayerSet"]);

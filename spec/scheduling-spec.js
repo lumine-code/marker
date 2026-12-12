@@ -13,8 +13,8 @@ describe("marker update scheduling", () => {
     }
   }
 
-  function attach() {
-    const handle = service.attach(editor);
+  function attach(target = editor) {
+    const handle = service.attach(target);
     handles.push(handle);
     return handle;
   }
@@ -151,6 +151,94 @@ describe("marker update scheduling", () => {
         expect(otherItems).toHaveBeenCalledTimes(1);
       });
     }
+
+    it("coalesces reentrant updates for unread layers and defers a second read", async () => {
+      const { handle, layer, getItems } = makeLayer();
+      const otherItems = jasmine.createSpy("otherItems").and.returnValue([{ row: 8 }]);
+      mainModule.consumeMarkerLayer({ name: "b", getItems: otherItems });
+      handle.updateSync();
+      drainReads();
+      const other = handle.layerFor("b");
+      otherItems.calls.reset();
+      getItems.calls.reset();
+      lumine.views.readDocument.calls.reset();
+      getItems.and.callFake(() => {
+        if (getItems.calls.count() === 1) {
+          other.update();
+          layer.update();
+        }
+        return [{ row: 2 }];
+      });
+
+      handle.update();
+      drainReads();
+      expect(getItems).toHaveBeenCalledTimes(1);
+      expect(otherItems).toHaveBeenCalledTimes(1);
+      expect(lumine.views.readDocument).toHaveBeenCalledTimes(1);
+
+      await Promise.resolve();
+      drainReads();
+      expect(getItems).toHaveBeenCalledTimes(2);
+      expect(otherItems).toHaveBeenCalledTimes(1);
+      expect(lumine.views.readDocument).toHaveBeenCalledTimes(2);
+    });
+
+    it("releases one renderer handle without disturbing another handle on the same editor", () => {
+      const { handle, layer, getItems, move } = makeLayer();
+      const remaining = attach();
+      move(3);
+      remaining.update();
+      handle.dispose();
+
+      handle.update();
+      handle.updateSync();
+      expect(handle.editor).toBeUndefined();
+      expect(handle.layerFor("a")).toBeUndefined();
+      expect([...handle.layers()]).toEqual([]);
+      expect(getItems).not.toHaveBeenCalled();
+      expect(lumine.views.readDocument).toHaveBeenCalledTimes(1);
+
+      drainReads();
+      expect(getItems).toHaveBeenCalledTimes(1);
+      expect(remaining.layerFor("a")).toBe(layer);
+      expect(layer.items).toEqual([{ row: 3 }]);
+    });
+
+    it("shares a buffer subscription across splits while computing each editor separately", () => {
+      const split = editor.copy();
+      lumine.workspace.getActivePane().splitRight({ items: [split] });
+      const buffer = editor.getBuffer();
+      expect(split.getBuffer()).toBe(buffer);
+      const subscribe = spyOn(buffer, "onDidChangeText").and.callThrough();
+      const getItems = jasmine
+        .createSpy("getItems")
+        .and.callFake(({ editor: target }) => [{ row: target === editor ? 1 : 2 }]);
+      mainModule.consumeMarkerLayer({ name: "a", getItems });
+      const first = attach();
+      const second = attach(split);
+      first.updateSync();
+      second.updateSync();
+      drainReads();
+      expect(subscribe).toHaveBeenCalledTimes(1);
+      const subscription = subscribe.calls.mostRecent().returnValue;
+      const unsubscribe = spyOn(subscription, "dispose").and.callThrough();
+
+      getItems.calls.reset();
+      buffer.insert([0, 0], "added\n");
+      drainReads();
+      expect(getItems).toHaveBeenCalledTimes(2);
+      expect(first.layerFor("a").items).toEqual([{ row: 1 }]);
+      expect(second.layerFor("a").items).toEqual([{ row: 2 }]);
+
+      first.dispose();
+      expect(unsubscribe).not.toHaveBeenCalled();
+      getItems.calls.reset();
+      buffer.insert([0, 0], "again\n");
+      drainReads();
+      expect(getItems).toHaveBeenCalledOnceWith(second.layerFor("a"));
+      second.dispose();
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
 
     it("cancels a queued layer recompute when it is updated synchronously", () => {
       const { layer, getItems, move } = makeLayer();

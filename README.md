@@ -11,7 +11,7 @@ Packages such as `git-chunk` or `linter` register a layer descriptor here, the h
 - **Draw toolkit**: maps draw through hub-supplied canvas machinery, so one stylesheet rule in a layer package paints identically everywhere.
 - **Style probes**: marker colors, opacity and stacking are resolved from ordinary CSS, and a layer that resolves to no color is reported once instead of failing silently.
 - **Layer picker**: one shared list enables or disables layers on every overview map, including layers currently switched off.
-- **Cursors layer**: a built-in layer showing every cursor position and selection band, with its own `marker.cursors` settings.
+- **Cursors layer**: show cursor positions and selection bands, including gaps between rows during a column drag, with `marker.cursors` settings.
 
 ![Manage visible marker layers for editor annotations.](.github/demo.png)
 

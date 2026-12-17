@@ -71,6 +71,13 @@ describe("cursors layer", () => {
     expect(layer.items).toEqual([{ row: 5, end: 7 }, { row: 20 }]);
   });
 
+  it("represents two cursors on the same row exactly like one", () => {
+    editor.setCursorScreenPosition([2, 0]);
+    editor.addCursorAtScreenPosition([2, 3]);
+    handle.updateSync();
+    expect(layer.items).toEqual([{ row: 2 }]);
+  });
+
   it("only shows the last cursor when showAll is disabled", () => {
     lumine.config.set("marker.cursors.showAll", false);
     editor.setCursorScreenPosition([3, 0]);
@@ -89,6 +96,21 @@ describe("cursors layer", () => {
       { row: 3, end: 8, position: "full", cls: "selection" },
       { row: 8 },
     ]);
+  });
+
+  it("skips selection projection for an empty column after typing", () => {
+    editor.setText("abc\n".repeat(1400));
+    const drag = editor.beginColumnSelection([0, 1]);
+    drag.update([1399, 1]);
+    drag.commit();
+    const read = spyOn(editor, "getSelectedScreenRanges").and.callThrough();
+    editor.insertText("x");
+    handle.updateSync();
+    expect(layer.items).toEqual([{ row: 0, end: 1399 }]);
+    expect(read).not.toHaveBeenCalled();
+    editor.getLastSelection().selectLeft();
+    handle.updateSync();
+    expect(layer.items[0].cls).toBe("selection");
   });
 
   it("ignores empty selections", () => {
@@ -173,6 +195,104 @@ describe("cursors layer", () => {
     expect(layer.items).toEqual([{ row: 4 }]);
   });
 
+  it("preserves every blank and clipped gap before release in either direction", () => {
+    editor.setText("abcdef\n\na\nab\nabcd\n\nabcdef");
+    for (const [anchor, head] of [
+      [
+        [0, 2],
+        [6, 5],
+      ],
+      [
+        [6, 5],
+        [0, 2],
+      ],
+    ]) {
+      const session = editor.beginColumnSelection(anchor);
+      session.update(head);
+      lumine.views.performDocumentUpdate();
+      const projected = layer.items;
+      expect(projected).toEqual([
+        { row: 0, end: 0, position: "full", cls: "selection" },
+        { row: 4, end: 4, position: "full", cls: "selection" },
+        { row: 6, end: 6, position: "full", cls: "selection" },
+        { row: 0 },
+        { row: 3, end: 4 },
+        { row: 6 },
+      ]);
+      session.commit();
+      lumine.views.performDocumentUpdate();
+      expect(layer.items.filter((i) => !i.cls)).toEqual(projected.filter((i) => !i.cls));
+      expect(
+        layer.items
+          .filter((i) => i.cls)
+          .map((i) => i.row)
+          .sort(),
+      ).toEqual([0, 4, 6]);
+    }
+  });
+
+  it("keeps adjacent selections under the same visibility threshold after publication", () => {
+    lumine.config.set("marker.cursors.threshold", 3);
+    const session = editor.beginColumnSelection([5, 4]);
+    session.update([1, 1]);
+    lumine.views.performDocumentUpdate();
+    const projected = layer.items;
+    expect(projected).toEqual([
+      { row: 1, end: 5, position: "full", cls: "selection" },
+      { row: 1, end: 5 },
+    ]);
+    expect(layer.limit).toBe(3);
+    session.commit();
+    lumine.views.performDocumentUpdate();
+    expect(layer.items).toBe(projected);
+  });
+
+  it("shows a tall drag as two spans without reading the committed selections", () => {
+    editor.setText("hello world\n".repeat(10000));
+    editor.setCursorBufferPosition([12, 1]);
+    const read = spyOn(editor, "getSelectedScreenRanges").and.callThrough();
+    const session = editor.beginColumnSelection([9999, 6]);
+    session.update([3000, 6]);
+    lumine.views.performDocumentUpdate();
+    expect(layer.items).toEqual([{ row: 3000, end: 9999 }]);
+    session.update([0, 3]);
+    lumine.views.performDocumentUpdate();
+    expect(layer.items).toEqual([
+      { row: 0, end: 9999, position: "full", cls: "selection" },
+      { row: 0, end: 9999 },
+    ]);
+    expect(read).not.toHaveBeenCalled();
+    expect(editor.getCursorCount()).toBe(1);
+    lumine.config.set("marker.cursors.showAll", false);
+    lumine.views.performDocumentUpdate();
+    expect(layer.items).toEqual([
+      { row: 0, end: 0, position: "full", cls: "selection" },
+      { row: 0 },
+    ]);
+    lumine.config.set("marker.cursors.showSelections", false);
+    lumine.views.performDocumentUpdate();
+    expect(layer.items).toEqual([{ row: 0 }]);
+    session.cancel();
+    lumine.views.performDocumentUpdate();
+    expect(layer.items).toEqual([{ row: 12 }]);
+  });
+
+  it("projects preserved cursors without enumerating their screen positions separately", () => {
+    editor.setCursorBufferPosition([3, 0]);
+    const read = spyOn(editor, "getCursorScreenPositions").and.callThrough();
+    const session = editor.beginColumnSelection([10, 1], { preserve: true });
+    for (const row of [20, 21, 22]) {
+      session.update([row, 1]);
+      lumine.views.performDocumentUpdate();
+      expect(layer.items).toContain({ row: 3 });
+      expect(layer.items).toContain({ row: 10, end: row });
+    }
+    expect(read).not.toHaveBeenCalled();
+    session.commit();
+    lumine.views.performDocumentUpdate();
+    expect(layer.items).toEqual([{ row: 3 }, { row: 10, end: 22 }]);
+  });
+
   it("updates the layer when cursors are added, moved, or removed", () => {
     editor.setCursorScreenPosition([0, 0]);
     const cursor = editor.addCursorAtScreenPosition([15, 0]);
@@ -203,6 +323,7 @@ describe("cursors layer", () => {
     // and fan a single settings change out once per layer instead of once.
     const otherEditor = await lumine.workspace.open();
     otherEditor.setText("hello\nworld");
+    otherEditor.setCursorScreenPosition([0, 0]);
     spyOn(lumine.config, "observe").and.callThrough();
     const second = service.attach(otherEditor);
     expect(lumine.config.observe).not.toHaveBeenCalled();

@@ -1,4 +1,6 @@
-const { mergeItems, normalizeItems } = require("../lib/items");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { mergeItems, normalizeItems } = require("../../lib/items");
 
 describe("marker normalization snapshots", () => {
   it("owns merged ranges without changing a frozen provider array or its objects", () => {
@@ -9,14 +11,14 @@ describe("marker normalization snapshots", () => {
 
     const normalized = normalizeItems(provided, { merge: true });
 
-    expect(normalized).toEqual([
+    assert.deepEqual(normalized, [
       { row: 1, end: 5, cls: "found" },
       { row: 8, cls: "found" },
     ]);
-    expect(normalized[0]).not.toBe(first);
-    expect(normalized[1]).not.toBe(third);
-    expect(provided).toEqual([third, second, first]);
-    expect(first.end).toBeUndefined();
+    assert.notEqual(normalized[0], first);
+    assert.notEqual(normalized[1], third);
+    assert.deepEqual(provided, [third, second, first]);
+    assert.equal(first.end, undefined);
   });
 
   it("preserves stable sort ties and the first surviving item's extra fields", () => {
@@ -30,11 +32,11 @@ describe("marker normalization snapshots", () => {
 
     const normalized = normalizeItems(provided, { merge: true });
 
-    expect(normalized).toEqual([
+    assert.deepEqual(normalized, [
       { row: 1, cls: "found", position: "right", metadata: "first right" },
       { row: 1, end: 3, cls: "found", position: "left", metadata },
     ]);
-    expect(normalized[1].metadata).toBe(metadata);
+    assert.equal(normalized[1].metadata, metadata);
   });
 
   it("keeps class and position boundaries even when their ranges overlap", () => {
@@ -47,7 +49,7 @@ describe("marker normalization snapshots", () => {
       { merge: true },
     );
 
-    expect(normalized).toEqual([
+    assert.deepEqual(normalized, [
       { row: 1, end: 3, cls: "a", position: "left" },
       { row: 2, end: 4, cls: "b", position: "left" },
       { row: 3, end: 5, cls: "b", position: "right" },
@@ -55,21 +57,24 @@ describe("marker normalization snapshots", () => {
   });
 
   it("retains the first item's field shape when null and omitted fields merge", () => {
-    expect(
+    assert.deepEqual(
       normalizeItems([{ row: 1 }, { row: 2, cls: null, position: null }], { merge: true }),
-    ).toEqual([{ row: 1, end: 2 }]);
-    expect(
+      [{ row: 1, end: 2 }],
+    );
+    assert.deepEqual(
       normalizeItems([{ row: 1, cls: null, position: null }, { row: 2 }], { merge: true }),
-    ).toEqual([{ row: 1, end: 2, cls: null, position: null }]);
+      [{ row: 1, end: 2, cls: null, position: null }],
+    );
   });
 
   it("does not merge an omitted position with an explicit layer default", () => {
-    expect(
+    assert.deepEqual(
       normalizeItems([{ row: 1 }, { row: 2, position: "right" }], {
         merge: true,
         position: "right",
       }),
-    ).toEqual([{ row: 1 }, { row: 2, position: "right" }]);
+      [{ row: 1 }, { row: 2, position: "right" }],
+    );
   });
 
   it("keeps its snapshot when the provider later changes cached items", () => {
@@ -85,15 +90,15 @@ describe("marker normalization snapshots", () => {
     provided[0].position = "right";
     provided[1].row = 20;
 
-    expect(normalized).toEqual([{ row: 1, end: 2, cls: "found", position: "left" }]);
+    assert.deepEqual(normalized, [{ row: 1, end: 2, cls: "found", position: "left" }]);
   });
 
   it("keeps provider order and independent item copies without merging", () => {
     const provided = [{ row: 3 }, { row: 1 }, { row: 2 }];
     const normalized = normalizeItems(provided, { merge: false });
 
-    expect(normalized).toEqual(provided);
-    for (let i = 0; i < provided.length; i++) expect(normalized[i]).not.toBe(provided[i]);
+    assert.deepEqual(normalized, provided);
+    for (let i = 0; i < provided.length; i++) assert.notEqual(normalized[i], provided[i]);
   });
 
   it("preserves the exported merge helper's in-place sort and item identities", () => {
@@ -104,9 +109,9 @@ describe("marker normalization snapshots", () => {
 
     const merged = mergeItems(provided);
 
-    expect(provided).toEqual([first, second, third]);
-    expect(merged).toEqual([{ row: 1, end: 3 }]);
-    expect(merged[0]).toBe(first);
-    expect(first.end).toBe(3);
+    assert.deepEqual(provided, [first, second, third]);
+    assert.deepEqual(merged, [{ row: 1, end: 3 }]);
+    assert.equal(merged[0], first);
+    assert.equal(first.end, 3);
   });
 });

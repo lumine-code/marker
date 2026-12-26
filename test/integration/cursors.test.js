@@ -1,3 +1,6 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 describe("cursors layer", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -21,7 +24,7 @@ describe("cursors layer", () => {
     workspaceElement = lumine.views.getView(lumine.workspace);
     workspaceElement.style.width = "800px";
     workspaceElement.style.height = "600px";
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     const pack = await lumine.packages.activatePackage("marker");
     mainModule = pack.mainModule;
     service = mainModule.provideMarkerRegistry();
@@ -33,10 +36,10 @@ describe("cursors layer", () => {
   });
 
   it("registers the built-in layer with the hub on activation", () => {
-    expect(layer).toBeDefined();
-    expect(layer.props.enabled).toBe("marker.cursors.enabled");
-    expect(layer.props.threshold).toBe("marker.cursors.threshold");
-    expect(typeof layer.props.description).toBe("string");
+    assert.notEqual(layer, undefined);
+    assert.equal(layer.props.enabled, "marker.cursors.enabled");
+    assert.equal(layer.props.threshold, "marker.cursors.threshold");
+    assert.equal(typeof layer.props.description, "string");
   });
 
   it("returns one item per cursor screen row", () => {
@@ -44,7 +47,7 @@ describe("cursors layer", () => {
     editor.addCursorAtScreenPosition([10, 0]);
     editor.addCursorAtScreenPosition([20, 0]);
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 0 }, { row: 10 }, { row: 20 }]);
+    assert.deepEqual(layer.items, [{ row: 0 }, { row: 10 }, { row: 20 }]);
   });
 
   it("reprojects the cursor marker on rewrap without a buffer position change", () => {
@@ -57,9 +60,9 @@ describe("cursors layer", () => {
     editor.displayLayer.reset({ softWrapColumn: 20 });
     lumine.views.performDocumentUpdate();
 
-    expect(layer.items).toEqual([{ row: editor.getCursorScreenPosition().row }]);
-    expect(layer.items[0].row).toBeGreaterThan(before.row);
-    expect(editor.getCursorBufferPosition().toArray()).toEqual([10, 0]);
+    assert.deepEqual(layer.items, [{ row: editor.getCursorScreenPosition().row }]);
+    assert.ok(layer.items[0].row > before.row);
+    assert.deepEqual(editor.getCursorBufferPosition().toArray(), [10, 0]);
   });
 
   it("merges cursors on adjacent rows into a single ranged item", () => {
@@ -68,14 +71,14 @@ describe("cursors layer", () => {
     editor.addCursorAtScreenPosition([7, 0]);
     editor.addCursorAtScreenPosition([20, 0]);
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 5, end: 7 }, { row: 20 }]);
+    assert.deepEqual(layer.items, [{ row: 5, end: 7 }, { row: 20 }]);
   });
 
   it("represents two cursors on the same row exactly like one", () => {
     editor.setCursorScreenPosition([2, 0]);
     editor.addCursorAtScreenPosition([2, 3]);
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 2 }]);
+    assert.deepEqual(layer.items, [{ row: 2 }]);
   });
 
   it("only shows the last cursor when showAll is disabled", () => {
@@ -83,7 +86,7 @@ describe("cursors layer", () => {
     editor.setCursorScreenPosition([3, 0]);
     editor.addCursorAtScreenPosition([12, 0]);
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 12 }]);
+    assert.deepEqual(layer.items, [{ row: 12 }]);
   });
 
   it("returns a full width item per non-empty selection, ahead of the cursors", () => {
@@ -92,31 +95,31 @@ describe("cursors layer", () => {
       [8, 4],
     ]);
     handle.updateSync();
-    expect(layer.items).toEqual([
+    assert.deepEqual(layer.items, [
       { row: 3, end: 8, position: "full", cls: "selection" },
       { row: 8 },
     ]);
   });
 
-  it("skips selection projection for an empty column after typing", () => {
+  it("skips selection projection for an empty column after typing", (t) => {
     editor.setText("abc\n".repeat(1400));
     const drag = editor.beginColumnSelection([0, 1]);
     drag.update([1399, 1]);
     drag.commit();
-    const read = spyOn(editor, "getSelectedScreenRanges").and.callThrough();
+    const read = t.mock.method(editor, "getSelectedScreenRanges");
     editor.insertText("x");
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 0, end: 1399 }]);
-    expect(read).not.toHaveBeenCalled();
+    assert.deepEqual(layer.items, [{ row: 0, end: 1399 }]);
+    assert.equal(read.mock.callCount(), 0);
     editor.getLastSelection().selectLeft();
     handle.updateSync();
-    expect(layer.items[0].cls).toBe("selection");
+    assert.equal(layer.items[0].cls, "selection");
   });
 
   it("ignores empty selections", () => {
     editor.setCursorScreenPosition([6, 0]);
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 6 }]);
+    assert.deepEqual(layer.items, [{ row: 6 }]);
   });
 
   it("does not extend a selection onto a trailing row it only touches at column 0", () => {
@@ -125,7 +128,7 @@ describe("cursors layer", () => {
       [8, 0],
     ]);
     handle.updateSync();
-    expect(layer.items[0]).toEqual({ row: 3, end: 7, position: "full", cls: "selection" });
+    assert.deepEqual(layer.items[0], { row: 3, end: 7, position: "full", cls: "selection" });
   });
 
   it("keeps a single-row selection on its own row", () => {
@@ -134,7 +137,7 @@ describe("cursors layer", () => {
       [4, 6],
     ]);
     handle.updateSync();
-    expect(layer.items[0]).toEqual({ row: 4, end: 4, position: "full", cls: "selection" });
+    assert.deepEqual(layer.items[0], { row: 4, end: 4, position: "full", cls: "selection" });
   });
 
   it("returns an item per selection and only the last one when showAll is disabled", () => {
@@ -149,16 +152,20 @@ describe("cursors layer", () => {
       ],
     ]);
     handle.updateSync();
-    expect(layer.items.filter((item) => item.cls === "selection")).toEqual([
-      { row: 1, end: 2, position: "full", cls: "selection" },
-      { row: 10, end: 11, position: "full", cls: "selection" },
-    ]);
+    assert.deepEqual(
+      layer.items.filter((item) => item.cls === "selection"),
+      [
+        { row: 1, end: 2, position: "full", cls: "selection" },
+        { row: 10, end: 11, position: "full", cls: "selection" },
+      ],
+    );
 
     lumine.config.set("marker.cursors.showAll", false);
     handle.updateSync();
-    expect(layer.items.filter((item) => item.cls === "selection")).toEqual([
-      { row: 10, end: 11, position: "full", cls: "selection" },
-    ]);
+    assert.deepEqual(
+      layer.items.filter((item) => item.cls === "selection"),
+      [{ row: 10, end: 11, position: "full", cls: "selection" }],
+    );
   });
 
   it("omits selection markers when showSelections is disabled", () => {
@@ -168,7 +175,7 @@ describe("cursors layer", () => {
       [8, 4],
     ]);
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 8 }]);
+    assert.deepEqual(layer.items, [{ row: 8 }]);
   });
 
   // The old package emptied the items itself; the hub field hides at draw time
@@ -179,8 +186,8 @@ describe("cursors layer", () => {
     editor.setCursorScreenPosition([0, 0]);
     editor.addCursorAtScreenPosition([10, 0]);
     handle.updateSync();
-    expect(layer.items.length).toBe(2);
-    expect(layer.limit).toBe(1);
+    assert.equal(layer.items.length, 2);
+    assert.equal(layer.limit, 1);
   });
 
   it("hides markers in inactive editors when inactiveShow is disabled", async () => {
@@ -188,11 +195,11 @@ describe("cursors layer", () => {
     editor.setCursorScreenPosition([4, 0]);
     await lumine.workspace.open();
     handle.updateSync();
-    expect(layer.items).toEqual([]);
+    assert.deepEqual(layer.items, []);
 
     lumine.config.set("marker.cursors.inactiveShow", true);
     handle.updateSync();
-    expect(layer.items).toEqual([{ row: 4 }]);
+    assert.deepEqual(layer.items, [{ row: 4 }]);
   });
 
   it("preserves every blank and clipped gap before release in either direction", () => {
@@ -211,7 +218,7 @@ describe("cursors layer", () => {
       session.update(head);
       lumine.views.performDocumentUpdate();
       const projected = layer.items;
-      expect(projected).toEqual([
+      assert.deepEqual(projected, [
         { row: 0, end: 0, position: "full", cls: "selection" },
         { row: 4, end: 4, position: "full", cls: "selection" },
         { row: 6, end: 6, position: "full", cls: "selection" },
@@ -221,13 +228,17 @@ describe("cursors layer", () => {
       ]);
       session.commit();
       lumine.views.performDocumentUpdate();
-      expect(layer.items.filter((i) => !i.cls)).toEqual(projected.filter((i) => !i.cls));
-      expect(
+      assert.deepEqual(
+        layer.items.filter((i) => !i.cls),
+        projected.filter((i) => !i.cls),
+      );
+      assert.deepEqual(
         layer.items
           .filter((i) => i.cls)
           .map((i) => i.row)
           .sort(),
-      ).toEqual([0, 4, 6]);
+        [0, 4, 6],
+      );
     }
   });
 
@@ -237,75 +248,75 @@ describe("cursors layer", () => {
     session.update([1, 1]);
     lumine.views.performDocumentUpdate();
     const projected = layer.items;
-    expect(projected).toEqual([
+    assert.deepEqual(projected, [
       { row: 1, end: 5, position: "full", cls: "selection" },
       { row: 1, end: 5 },
     ]);
-    expect(layer.limit).toBe(3);
+    assert.equal(layer.limit, 3);
     session.commit();
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toBe(projected);
+    assert.equal(layer.items, projected);
   });
 
-  it("shows a tall drag as two spans without reading the committed selections", () => {
+  it("shows a tall drag as two spans without reading the committed selections", (t) => {
     editor.setText("hello world\n".repeat(10000));
     editor.setCursorBufferPosition([12, 1]);
-    const read = spyOn(editor, "getSelectedScreenRanges").and.callThrough();
+    const read = t.mock.method(editor, "getSelectedScreenRanges");
     const session = editor.beginColumnSelection([9999, 6]);
     session.update([3000, 6]);
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([{ row: 3000, end: 9999 }]);
+    assert.deepEqual(layer.items, [{ row: 3000, end: 9999 }]);
     session.update([0, 3]);
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([
+    assert.deepEqual(layer.items, [
       { row: 0, end: 9999, position: "full", cls: "selection" },
       { row: 0, end: 9999 },
     ]);
-    expect(read).not.toHaveBeenCalled();
-    expect(editor.getCursorCount()).toBe(1);
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(editor.getCursorCount(), 1);
     lumine.config.set("marker.cursors.showAll", false);
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([
+    assert.deepEqual(layer.items, [
       { row: 0, end: 0, position: "full", cls: "selection" },
       { row: 0 },
     ]);
     lumine.config.set("marker.cursors.showSelections", false);
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([{ row: 0 }]);
+    assert.deepEqual(layer.items, [{ row: 0 }]);
     session.cancel();
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([{ row: 12 }]);
+    assert.deepEqual(layer.items, [{ row: 12 }]);
   });
 
-  it("projects preserved cursors without enumerating their screen positions separately", () => {
+  it("projects preserved cursors without enumerating their screen positions separately", (t) => {
     editor.setCursorBufferPosition([3, 0]);
-    const read = spyOn(editor, "getCursorScreenPositions").and.callThrough();
+    const read = t.mock.method(editor, "getCursorScreenPositions");
     const session = editor.beginColumnSelection([10, 1], { preserve: true });
     for (const row of [20, 21, 22]) {
       session.update([row, 1]);
       lumine.views.performDocumentUpdate();
-      expect(layer.items).toContain({ row: 3 });
-      expect(layer.items).toContain({ row: 10, end: row });
+      assert.ok(layer.items.some((item) => isDeepStrictEqual(item, { row: 3 })));
+      assert.ok(layer.items.some((item) => isDeepStrictEqual(item, { row: 10, end: row })));
     }
-    expect(read).not.toHaveBeenCalled();
+    assert.equal(read.mock.callCount(), 0);
     session.commit();
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([{ row: 3 }, { row: 10, end: 22 }]);
+    assert.deepEqual(layer.items, [{ row: 3 }, { row: 10, end: 22 }]);
   });
 
   it("updates the layer when cursors are added, moved, or removed", () => {
     editor.setCursorScreenPosition([0, 0]);
     const cursor = editor.addCursorAtScreenPosition([15, 0]);
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([{ row: 0 }, { row: 15 }]);
+    assert.deepEqual(layer.items, [{ row: 0 }, { row: 15 }]);
 
     cursor.setScreenPosition([16, 0]);
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([{ row: 0 }, { row: 16 }]);
+    assert.deepEqual(layer.items, [{ row: 0 }, { row: 16 }]);
 
     cursor.destroy();
     lumine.views.performDocumentUpdate();
-    expect(layer.items).toEqual([{ row: 0 }]);
+    assert.deepEqual(layer.items, [{ row: 0 }]);
   });
 
   it("updates the layer when a selection range changes", () => {
@@ -314,19 +325,19 @@ describe("cursors layer", () => {
       [5, 0],
     ]);
     lumine.views.performDocumentUpdate();
-    expect(layer.items[0]).toEqual({ row: 2, end: 4, position: "full", cls: "selection" });
+    assert.deepEqual(layer.items[0], { row: 2, end: 4, position: "full", cls: "selection" });
   });
 
-  it("subscribes to the settings once for the package, not once per editor", async () => {
+  it("subscribes to the settings once for the package, not once per editor", async (t) => {
     // The observers live in the Cursors constructor, not in initialize(). If
     // one moved back, every extra editor's layer would add its own observer
     // and fan a single settings change out once per layer instead of once.
     const otherEditor = await lumine.workspace.open();
     otherEditor.setText("hello\nworld");
     otherEditor.setCursorScreenPosition([0, 0]);
-    spyOn(lumine.config, "observe").and.callThrough();
+    t.mock.method(lumine.config, "observe");
     const second = service.attach(otherEditor);
-    expect(lumine.config.observe).not.toHaveBeenCalled();
+    assert.equal(lumine.config.observe.mock.callCount(), 0);
 
     // A second cursor in each editor, so the flip below really changes the
     // items -- a recompute that reproduces them is deliberately not reported.
@@ -334,24 +345,24 @@ describe("cursors layer", () => {
     otherEditor.addCursorAtScreenPosition([1, 0]);
     lumine.views.performDocumentUpdate();
 
-    const changed = jasmine.createSpy("changed");
+    const changed = t.mock.fn();
     service.onDidChangeItems(changed);
     lumine.config.set("marker.cursors.showAll", false);
     lumine.views.performDocumentUpdate();
 
-    const editors = changed.calls.all().map((call) => call.args[0].editor);
-    expect(editors).toContain(editor);
-    expect(editors).toContain(otherEditor);
+    const editors = changed.mock.calls.map((call) => call.arguments).map(([event]) => event.editor);
+    assert.ok(editors.includes(editor));
+    assert.ok(editors.includes(otherEditor));
     second.dispose();
   });
 
   it("vanishes and returns with marker.cursors.enabled", () => {
     lumine.config.set("marker.cursors.enabled", false);
-    expect(handle.layerFor("cursors")).toBeUndefined();
+    assert.equal(handle.layerFor("cursors"), undefined);
 
     lumine.config.set("marker.cursors.enabled", true);
     lumine.views.performDocumentUpdate();
-    expect(handle.layerFor("cursors")).toBeDefined();
-    expect(handle.layerFor("cursors").items.length).toBeGreaterThan(0);
+    assert.notEqual(handle.layerFor("cursors"), undefined);
+    assert.ok(handle.layerFor("cursors").items.length > 0);
   });
 });

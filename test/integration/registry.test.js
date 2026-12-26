@@ -1,3 +1,5 @@
+const { describe, beforeEach, it, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
 describe("marker registry", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -26,7 +28,7 @@ describe("marker registry", () => {
     workspaceElement = lumine.views.getView(lumine.workspace);
     workspaceElement.style.width = "800px";
     workspaceElement.style.height = "600px";
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     await activate();
   });
 
@@ -37,8 +39,14 @@ describe("marker registry", () => {
 
       const handle = service.attach(await makeEditor());
 
-      expect([...handle.layers()].map((layer) => layer.name)).toEqual(["a", "b"]);
-      expect(service.providers().map((props) => props.name)).toEqual(["a", "b"]);
+      assert.deepEqual(
+        [...handle.layers()].map((layer) => layer.name),
+        ["a", "b"],
+      );
+      assert.deepEqual(
+        service.providers().map((props) => props.name),
+        ["a", "b"],
+      );
     });
 
     it("reaches every live editor with a provider registered after attach", async () => {
@@ -47,14 +55,14 @@ describe("marker registry", () => {
 
       mainModule.consumeMarkerLayer({ name: "late", getItems: () => [] });
 
-      expect(first.layerFor("late")).toBeDefined();
-      expect(second.layerFor("late")).toBeDefined();
+      assert.notEqual(first.layerFor("late"), undefined);
+      assert.notEqual(second.layerFor("late"), undefined);
     });
 
     // The loser of a name collision must not be able to unregister the winner --
     // disposing it used to take the registered layer with it.
-    it("refuses a duplicate name with an inert disposable", async () => {
-      spyOn(console, "warn");
+    it("refuses a duplicate name with an inert disposable", async (t) => {
+      t.mock.method(console, "warn", () => {});
       const handle = service.attach(await makeEditor());
 
       const first = mainModule.consumeMarkerLayer({ name: "dup", getItems: () => [{ row: 1 }] });
@@ -62,32 +70,32 @@ describe("marker registry", () => {
 
       second.dispose();
 
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn.calls.argsFor(0)[0]).toMatch(/already registered/);
-      expect(handle.layerFor("dup")).toBeDefined();
-      expect(service.providers().length).toBe(1);
+      assert.equal(console.warn.mock.callCount(), 1);
+      assert.match(console.warn.mock.calls[0].arguments[0], /already registered/);
+      assert.notEqual(handle.layerFor("dup"), undefined);
+      assert.equal(service.providers().length, 1);
 
       first.dispose();
-      expect(service.providers().length).toBe(0);
+      assert.ok(service.providers().length === 0);
     });
 
-    it("removes a disposed provider's layer from every editor and says so", async () => {
+    it("removes a disposed provider's layer from every editor and says so", async (t) => {
       const disposable = mainModule.consumeMarkerLayer({ name: "a", getItems: () => [] });
       const handle = service.attach(await makeEditor());
-      const membership = jasmine.createSpy("membership");
+      const membership = t.mock.fn();
       service.onDidChangeLayers(membership);
 
       disposable.dispose();
 
-      expect(handle.layerFor("a")).toBeUndefined();
-      expect(membership).toHaveBeenCalled();
+      assert.equal(handle.layerFor("a"), undefined);
+      assert.ok(membership.mock.callCount() > 0);
     });
   });
 
   describe("enabled", () => {
-    it("builds a reentrant replacement in every editor before old cleanup finishes", async () => {
+    it("builds a reentrant replacement in every editor before old cleanup finishes", async (t) => {
       let registration;
-      const replacement = jasmine.createSpy("replacement");
+      const replacement = t.mock.fn();
       const original = mainModule.consumeMarkerLayer({
         name: "a",
         initialize: (layer) =>
@@ -108,14 +116,14 @@ describe("marker registry", () => {
       original.dispose();
       first.updateSync();
       second.updateSync();
-      expect(replacement).toHaveBeenCalledTimes(2);
-      expect(first.layerFor("a").items).toEqual([{ row: 3 }]);
-      expect(second.layerFor("a").items).toEqual([{ row: 3 }]);
+      assert.equal(replacement.mock.callCount(), 2);
+      assert.deepEqual(first.layerFor("a").items, [{ row: 3 }]);
+      assert.deepEqual(second.layerFor("a").items, [{ row: 3 }]);
     });
 
-    it("keeps fresh layers when cleanup immediately enables their provider again", async () => {
+    it("keeps fresh layers when cleanup immediately enables their provider again", async (t) => {
       let restore = true;
-      const initialize = jasmine.createSpy("initialize").and.callFake((layer) => {
+      const initialize = t.mock.fn((layer) => {
         layer.disposables.add({
           dispose: () => {
             if (!restore) return;
@@ -130,19 +138,19 @@ describe("marker registry", () => {
       const oldFirst = first.layerFor("a");
       const oldSecond = second.layerFor("a");
       mainModule.registry.setEnabled("a", false);
-      expect(oldFirst.destroyed).toBe(true);
-      expect(oldSecond.destroyed).toBe(true);
-      expect(first.layerFor("a")).not.toBe(oldFirst);
-      expect(second.layerFor("a")).not.toBe(oldSecond);
-      expect(first.layerFor("a").destroyed).toBe(false);
-      expect(second.layerFor("a").destroyed).toBe(false);
-      expect(initialize).toHaveBeenCalledTimes(4);
+      assert.equal(oldFirst.destroyed, true);
+      assert.equal(oldSecond.destroyed, true);
+      assert.notEqual(first.layerFor("a"), oldFirst);
+      assert.notEqual(second.layerFor("a"), oldSecond);
+      assert.equal(first.layerFor("a").destroyed, false);
+      assert.equal(second.layerFor("a").destroyed, false);
+      assert.equal(initialize.mock.callCount(), 4);
     });
 
-    it("ignores copied config callbacks after their provider is replaced", async () => {
+    it("ignores copied config callbacks after their provider is replaced", async (t) => {
       const callbacks = new Map();
       const subscribe = lumine.config.onDidChange.bind(lumine.config);
-      spyOn(lumine.config, "onDidChange").and.callFake((key, ...args) => {
+      t.mock.method(lumine.config, "onDidChange", (key, ...args) => {
         if (["marker.oldEnabled", "marker.oldLimit"].includes(key)) callbacks.set(key, args.at(-1));
         return subscribe(key, ...args);
       });
@@ -159,15 +167,15 @@ describe("marker registry", () => {
       const replacement = handle.layerFor("a");
       callbacks.get("marker.oldEnabled")({ newValue: false });
       callbacks.get("marker.oldLimit")({ newValue: 9 });
-      expect(handle.layerFor("a")).toBe(replacement);
-      expect(replacement.items).toEqual([{ row: 3 }]);
-      expect(replacement.limit).toBe(0);
-      expect(mainModule.registry.isEnabled("a")).toBe(true);
+      assert.equal(handle.layerFor("a"), replacement);
+      assert.deepEqual(replacement.items, [{ row: 3 }]);
+      assert.ok(replacement.limit === 0);
+      assert.equal(mainModule.registry.isEnabled("a"), true);
     });
 
-    it("releases an editor set if provider initialization fails", async () => {
+    it("releases an editor set if provider initialization fails", async (t) => {
       const editor = await makeEditor();
-      const dispose = jasmine.createSpy("dispose");
+      const dispose = t.mock.fn();
       mainModule.consumeMarkerLayer({
         name: "a",
         initialize: (layer) => {
@@ -175,32 +183,39 @@ describe("marker registry", () => {
           throw new Error("Initialization failed");
         },
       });
-      expect(() => service.attach(editor)).toThrowError("Initialization failed");
-      expect(mainModule.registry.sets.has(editor)).toBe(false);
-      expect(dispose).toHaveBeenCalledTimes(1);
+      assert.throws(
+        () => service.attach(editor),
+        (error) => error instanceof Error && error.message === "Initialization failed",
+      );
+      assert.equal(mainModule.registry.sets.has(editor), false);
+      assert.equal(dispose.mock.callCount(), 1);
     });
 
     it("withdraws a failed late provider and its configuration subscriptions", async () => {
       const handle = service.attach(await makeEditor());
-      expect(() =>
-        mainModule.consumeMarkerLayer({
-          name: "a",
-          enabled: "marker.specEnabled",
-          threshold: "marker.specThreshold",
-          initialize: () => {
-            throw new Error("Initialization failed");
-          },
-        }),
-      ).toThrowError("Initialization failed");
-      expect(handle.layerFor("a")).toBeUndefined();
-      expect(mainModule.registry.providers.has("a")).toBe(false);
-      expect(mainModule.registry.enabledSubs.size).toBe(0);
-      expect(mainModule.registry.limitSubs.size).toBe(0);
+      assert.throws(
+        () =>
+          mainModule.consumeMarkerLayer({
+            name: "a",
+            enabled: "marker.specEnabled",
+            threshold: "marker.specThreshold",
+            initialize: () => {
+              throw new Error("Initialization failed");
+            },
+          }),
+        (error) => error instanceof Error && error.message === "Initialization failed",
+      );
+      assert.equal(handle.layerFor("a"), undefined);
+      assert.equal(mainModule.registry.providers.has("a"), false);
+      assert.ok(mainModule.registry.enabledSubs.size === 0);
+      assert.ok(mainModule.registry.limitSubs.size === 0);
     });
 
-    it("does not recompute unrelated layers when a provider is enabled", async () => {
-      const unaffected = jasmine.createSpy("unaffected").and.returnValue([{ row: 1 }]);
-      const affected = jasmine.createSpy("affected").and.returnValue([{ row: 2 }]);
+    it("does not recompute unrelated layers when a provider is enabled", async (t) => {
+      const unaffectedValue = [{ row: 1 }];
+      const unaffected = t.mock.fn(() => unaffectedValue);
+      const affectedValue = [{ row: 2 }];
+      const affected = t.mock.fn(() => affectedValue);
       mainModule.consumeMarkerLayer({ name: "a", getItems: unaffected });
       mainModule.consumeMarkerLayer({ name: "b", getItems: affected });
       const handle = service.attach(await makeEditor());
@@ -208,13 +223,14 @@ describe("marker registry", () => {
       mainModule.registry.setEnabled("b", false);
       mainModule.registry.setEnabled("b", true);
       lumine.views.performDocumentUpdate();
-      expect(unaffected).toHaveBeenCalledTimes(1);
-      expect(affected).toHaveBeenCalledTimes(2);
+      assert.equal(unaffected.mock.callCount(), 1);
+      assert.equal(affected.mock.callCount(), 2);
     });
 
-    it("cancels pending work and ignores callbacks from a disabled generation", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([{ row: 1 }]);
-      const dispose = jasmine.createSpy("dispose");
+    it("cancels pending work and ignores callbacks from a disabled generation", async (t) => {
+      const providedItems = [{ row: 1 }];
+      const getItems = t.mock.fn(() => providedItems);
+      const dispose = t.mock.fn();
       mainModule.consumeMarkerLayer({
         name: "a",
         getItems,
@@ -228,19 +244,20 @@ describe("marker registry", () => {
       stale.update();
       stale.updateSync();
       lumine.views.performDocumentUpdate();
-      expect(getItems).toHaveBeenCalledTimes(1);
-      expect(dispose).toHaveBeenCalledTimes(1);
-      expect(stale.items).toEqual([]);
+      assert.equal(getItems.mock.callCount(), 1);
+      assert.equal(dispose.mock.callCount(), 1);
+      assert.deepEqual(stale.items, []);
       mainModule.registry.setEnabled("a", true);
       lumine.views.performDocumentUpdate();
-      expect(getItems).toHaveBeenCalledTimes(2);
-      expect(handle.layerFor("a")).not.toBe(stale);
-      expect(handle.layerFor("a").items).toEqual([{ row: 1 }]);
+      assert.equal(getItems.mock.callCount(), 2);
+      assert.notEqual(handle.layerFor("a"), stale);
+      assert.deepEqual(handle.layerFor("a").items, [{ row: 1 }]);
     });
 
-    it("can disable itself during initialization without leaving a live layer", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([{ row: 1 }]);
-      const dispose = jasmine.createSpy("dispose");
+    it("can disable itself during initialization without leaving a live layer", async (t) => {
+      const providedItems = [{ row: 1 }];
+      const getItems = t.mock.fn(() => providedItems);
+      const dispose = t.mock.fn();
       mainModule.consumeMarkerLayer({
         name: "a",
         getItems,
@@ -251,9 +268,9 @@ describe("marker registry", () => {
       });
       const handle = service.attach(await makeEditor());
       handle.updateSync();
-      expect(handle.layerFor("a")).toBeUndefined();
-      expect(dispose).toHaveBeenCalledTimes(1);
-      expect(getItems).not.toHaveBeenCalled();
+      assert.equal(handle.layerFor("a"), undefined);
+      assert.equal(dispose.mock.callCount(), 1);
+      assert.equal(getItems.mock.callCount(), 0);
     });
 
     afterEach(() => {
@@ -261,10 +278,10 @@ describe("marker registry", () => {
       lumine.config.unset("marker.specEnabledDup");
     });
 
-    it("does not build a layer for a provider whose enabled key is off", async () => {
+    it("does not build a layer for a provider whose enabled key is off", async (t) => {
       lumine.config.set("marker.specEnabled", false);
-      const initialize = jasmine.createSpy("initialize");
-      const getItems = jasmine.createSpy("getItems").and.returnValue([]);
+      const initialize = t.mock.fn();
+      const getItems = t.mock.fn(() => []);
       mainModule.consumeMarkerLayer({
         name: "a",
         enabled: "marker.specEnabled",
@@ -275,11 +292,14 @@ describe("marker registry", () => {
       const handle = service.attach(await makeEditor());
       handle.updateSync();
 
-      expect(handle.layerFor("a")).toBeUndefined();
-      expect(initialize).not.toHaveBeenCalled();
-      expect(getItems).not.toHaveBeenCalled();
+      assert.equal(handle.layerFor("a"), undefined);
+      assert.equal(initialize.mock.callCount(), 0);
+      assert.equal(getItems.mock.callCount(), 0);
       // The census still lists it: disabled is not unregistered.
-      expect(service.providers().map((props) => props.name)).toEqual(["a"]);
+      assert.deepEqual(
+        service.providers().map((props) => props.name),
+        ["a"],
+      );
     });
 
     it("treats a missing config value as enabled", async () => {
@@ -291,12 +311,12 @@ describe("marker registry", () => {
 
       const handle = service.attach(await makeEditor());
 
-      expect(handle.layerFor("a")).toBeDefined();
+      assert.notEqual(handle.layerFor("a"), undefined);
     });
 
-    it("destroys the layer in every editor when the key flips off", async () => {
+    it("destroys the layer in every editor when the key flips off", async (t) => {
       let disposed = 0;
-      const getItems = jasmine.createSpy("getItems").and.returnValue([]);
+      const getItems = t.mock.fn(() => []);
       mainModule.consumeMarkerLayer({
         name: "a",
         enabled: "marker.specEnabled",
@@ -307,29 +327,29 @@ describe("marker registry", () => {
       });
       const first = service.attach(await makeEditor());
       const second = service.attach(await makeEditor());
-      const membership = jasmine.createSpy("membership");
+      const membership = t.mock.fn();
       service.onDidChangeLayers(membership);
 
       lumine.config.set("marker.specEnabled", false);
 
-      expect(disposed).toBe(2);
-      expect(first.layerFor("a")).toBeUndefined();
-      expect(second.layerFor("a")).toBeUndefined();
-      expect(membership).toHaveBeenCalled();
+      assert.equal(disposed, 2);
+      assert.equal(first.layerFor("a"), undefined);
+      assert.equal(second.layerFor("a"), undefined);
+      assert.ok(membership.mock.callCount() > 0);
 
       // A disabled layer pays nothing: no compute reaches it ever again.
-      const computes = getItems.calls.count();
+      const computes = getItems.mock.callCount();
       first.editor.foldBufferRange([
         [1, 0],
         [3, 5],
       ]);
       lumine.views.performDocumentUpdate();
-      expect(getItems.calls.count()).toBe(computes);
+      assert.equal(getItems.mock.callCount(), computes);
     });
 
-    it("rebuilds with fresh items in every live editor when the key flips on", async () => {
+    it("rebuilds with fresh items in every live editor when the key flips on", async (t) => {
       lumine.config.set("marker.specEnabled", false);
-      const initialize = jasmine.createSpy("initialize");
+      const initialize = t.mock.fn();
       mainModule.consumeMarkerLayer({
         name: "a",
         enabled: "marker.specEnabled",
@@ -342,13 +362,13 @@ describe("marker registry", () => {
       lumine.config.set("marker.specEnabled", true);
       lumine.views.performDocumentUpdate();
 
-      expect(initialize).toHaveBeenCalledTimes(2);
-      expect(first.layerFor("a").items).toEqual([{ row: 1 }]);
-      expect(second.layerFor("a").items).toEqual([{ row: 1 }]);
+      assert.equal(initialize.mock.callCount(), 2);
+      assert.deepEqual(first.layerFor("a").items, [{ row: 1 }]);
+      assert.deepEqual(second.layerFor("a").items, [{ row: 1 }]);
     });
 
-    it("does not leak an enabled subscription on a duplicate name", async () => {
-      spyOn(console, "warn");
+    it("does not leak an enabled subscription on a duplicate name", async (t) => {
+      t.mock.method(console, "warn", () => {});
       mainModule.consumeMarkerLayer({ name: "dup", getItems: () => [{ row: 1 }] });
       mainModule.consumeMarkerLayer({
         name: "dup",
@@ -356,17 +376,17 @@ describe("marker registry", () => {
         getItems: () => [{ row: 5 }],
       });
       const handle = service.attach(await makeEditor());
-      const membership = jasmine.createSpy("membership");
+      const membership = t.mock.fn();
       service.onDidChangeLayers(membership);
 
       lumine.config.set("marker.specEnabledDup", false);
 
-      expect(mainModule.registry.enabledSubs.size).toBe(0);
-      expect(handle.layerFor("dup")).toBeDefined();
-      expect(membership).not.toHaveBeenCalled();
+      assert.ok(mainModule.registry.enabledSubs.size === 0);
+      assert.notEqual(handle.layerFor("dup"), undefined);
+      assert.equal(membership.mock.callCount(), 0);
     });
 
-    it("drops the enabled subscription when the provider is disposed", async () => {
+    it("drops the enabled subscription when the provider is disposed", async (t) => {
       lumine.config.set("marker.specEnabled", false);
       const disposable = mainModule.consumeMarkerLayer({
         name: "a",
@@ -376,12 +396,12 @@ describe("marker registry", () => {
       const handle = service.attach(await makeEditor());
 
       disposable.dispose();
-      const membership = jasmine.createSpy("membership");
+      const membership = t.mock.fn();
       service.onDidChangeLayers(membership);
       lumine.config.set("marker.specEnabled", true);
 
-      expect(handle.layerFor("a")).toBeUndefined();
-      expect(membership).not.toHaveBeenCalled();
+      assert.equal(handle.layerFor("a"), undefined);
+      assert.equal(membership.mock.callCount(), 0);
     });
 
     it("ignores a config flip after the hub deactivates", async () => {
@@ -394,28 +414,29 @@ describe("marker registry", () => {
 
       await lumine.packages.deactivatePackage("marker");
 
-      expect(() => lumine.config.set("marker.specEnabled", false)).not.toThrow();
+      assert.doesNotThrow(() => lumine.config.set("marker.specEnabled", false));
     });
   });
 
   describe("layers", () => {
-    it("computes items once and reports them to every subscriber", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([{ row: 2 }, { row: 1 }]);
+    it("computes items once and reports them to every subscriber", async (t) => {
+      const providedItems = [{ row: 2 }, { row: 1 }];
+      const getItems = t.mock.fn(() => providedItems);
       mainModule.consumeMarkerLayer({ name: "a", merge: true, getItems });
       const editor = await makeEditor();
       const first = service.attach(editor);
       const second = service.attach(editor);
-      const changed = jasmine.createSpy("changed");
+      const changed = t.mock.fn();
       service.onDidChangeItems(changed);
 
       first.update();
       lumine.views.performDocumentUpdate();
 
-      expect(getItems).toHaveBeenCalledTimes(1);
-      expect(first.layerFor("a").items).toEqual([{ row: 1, end: 2 }]);
+      assert.equal(getItems.mock.callCount(), 1);
+      assert.deepEqual(first.layerFor("a").items, [{ row: 1, end: 2 }]);
       // Both handles read the very same layer, not a copy each.
-      expect(second.layerFor("a")).toBe(first.layerFor("a"));
-      expect(changed.calls.mostRecent().args[0].name).toBe("a");
+      assert.equal(second.layerFor("a"), first.layerFor("a"));
+      assert.equal(changed.mock.calls.at(-1).arguments[0].name, "a");
     });
 
     // `null` means "nothing new to say", which is not the same as "no markers".
@@ -427,20 +448,20 @@ describe("marker registry", () => {
 
       next = null;
       handle.updateSync();
-      expect(handle.layerFor("a").items).toEqual([{ row: 1 }]);
+      assert.deepEqual(handle.layerFor("a").items, [{ row: 1 }]);
 
       next = [];
       handle.updateSync();
-      expect(handle.layerFor("a").items).toEqual([]);
+      assert.deepEqual(handle.layerFor("a").items, []);
     });
 
-    it("recomputes the layers on a fold, since screen rows moved", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([]);
+    it("recomputes the layers on a fold, since screen rows moved", async (t) => {
+      const getItems = t.mock.fn(() => []);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       const handle = service.attach(editor);
       handle.updateSync();
-      const before = getItems.calls.count();
+      const before = getItems.mock.callCount();
 
       editor.foldBufferRange([
         [1, 0],
@@ -448,15 +469,15 @@ describe("marker registry", () => {
       ]);
       lumine.views.performDocumentUpdate();
 
-      expect(getItems.calls.count()).toBeGreaterThan(before);
+      assert.ok(getItems.mock.callCount() > before);
     });
 
     // A re-wrap moves every screen row below it without touching the buffer,
     // exactly as a fold does. Providers convert to screen rows inside getItems,
     // so items computed before it point at rows the document no longer has and
     // the markers sit at the wrong height until something else re-polls.
-    it("recomputes the layers on a re-wrap, since screen rows moved", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([]);
+    it("recomputes the layers on a re-wrap, since screen rows moved", async (t) => {
+      const getItems = t.mock.fn(() => []);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       editor.setText(
@@ -465,38 +486,37 @@ describe("marker registry", () => {
       editor.setSoftWrapped(true);
       const handle = service.attach(editor);
       handle.updateSync();
-      const before = getItems.calls.count();
+      const before = getItems.mock.callCount();
 
       // What a narrower pane does to the editor: the wrap column moves, so the
       // display layer resets and every wrapped line spans a different span.
       editor.displayLayer.reset({ softWrapColumn: 20 });
       lumine.views.performDocumentUpdate();
 
-      expect(getItems.calls.count()).toBeGreaterThan(before);
+      assert.ok(getItems.mock.callCount() > before);
     });
 
-    it("keeps projected items while typing within an unwrapped screen row", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([{ row: 8 }]);
+    it("keeps projected items while typing within an unwrapped screen row", async (t) => {
+      const providedItems = [{ row: 8 }];
+      const getItems = t.mock.fn(() => providedItems);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       const handle = service.attach(editor);
       handle.updateSync();
       lumine.views.performDocumentUpdate();
-      const before = getItems.calls.count();
+      const before = getItems.mock.callCount();
 
       editor.getBuffer().insert([4, 0], "x");
       lumine.views.performDocumentUpdate();
 
-      expect(getItems.calls.count()).toBe(before);
-      expect(handle.layerFor("a").items).toEqual([{ row: 8 }]);
+      assert.equal(getItems.mock.callCount(), before);
+      assert.deepEqual(handle.layerFor("a").items, [{ row: 8 }]);
     });
 
-    it("does not reproject for an unwrapped row when other rows are wrapped", async () => {
-      const getItems = jasmine
-        .createSpy("getItems")
-        .and.callFake((layer) => [
-          { row: layer.editor.screenPositionForBufferPosition([9, 0]).row },
-        ]);
+    it("does not reproject for an unwrapped row when other rows are wrapped", async (t) => {
+      const getItems = t.mock.fn((layer) => [
+        { row: layer.editor.screenPositionForBufferPosition([9, 0]).row },
+      ]);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       editor.getBuffer().setTextInRange(
@@ -510,21 +530,19 @@ describe("marker registry", () => {
       const handle = service.attach(editor);
       handle.updateSync();
       lumine.views.performDocumentUpdate();
-      expect(editor.getScreenLineCount()).toBeGreaterThan(editor.getLineCount());
-      const before = getItems.calls.count();
+      assert.ok(editor.getScreenLineCount() > editor.getLineCount());
+      const before = getItems.mock.callCount();
 
       editor.getBuffer().insert([4, 0], "x");
       lumine.views.performDocumentUpdate();
 
-      expect(getItems.calls.count()).toBe(before);
+      assert.equal(getItems.mock.callCount(), before);
     });
 
-    it("reprojects when a row acquires or loses its last wrap", async () => {
-      const getItems = jasmine
-        .createSpy("getItems")
-        .and.callFake((layer) => [
-          { row: layer.editor.screenPositionForBufferPosition([9, 0]).row },
-        ]);
+    it("reprojects when a row acquires or loses its last wrap", async (t) => {
+      const getItems = t.mock.fn((layer) => [
+        { row: layer.editor.screenPositionForBufferPosition([9, 0]).row },
+      ]);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       editor.getBuffer().setTextInRange(
@@ -538,15 +556,15 @@ describe("marker registry", () => {
       const handle = service.attach(editor);
       handle.updateSync();
       lumine.views.performDocumentUpdate();
-      const before = getItems.calls.count();
-      expect(handle.layerFor("a").items).toEqual([{ row: 9 }]);
+      const before = getItems.mock.callCount();
+      assert.deepEqual(handle.layerFor("a").items, [{ row: 9 }]);
 
       editor.getBuffer().insert([1, 0], "xxxx");
       lumine.views.performDocumentUpdate();
 
-      expect(getItems.calls.count()).toBeGreaterThan(before);
-      expect(handle.layerFor("a").items).toEqual([{ row: 10 }]);
-      const wrapped = getItems.calls.count();
+      assert.ok(getItems.mock.callCount() > before);
+      assert.deepEqual(handle.layerFor("a").items, [{ row: 10 }]);
+      const wrapped = getItems.mock.callCount();
 
       editor.getBuffer().delete([
         [1, 0],
@@ -554,11 +572,11 @@ describe("marker registry", () => {
       ]);
       lumine.views.performDocumentUpdate();
 
-      expect(getItems.calls.count()).toBeGreaterThan(wrapped);
-      expect(handle.layerFor("a").items).toEqual([{ row: 9 }]);
+      assert.ok(getItems.mock.callCount() > wrapped);
+      assert.deepEqual(handle.layerFor("a").items, [{ row: 9 }]);
     });
 
-    it("reprojects wrapped endpoints even when the screen row count is unchanged", async () => {
+    it("reprojects wrapped endpoints even when the screen row count is unchanged", async (t) => {
       const editor = await makeEditor();
       editor.getBuffer().setTextInRange(
         [
@@ -569,11 +587,9 @@ describe("marker registry", () => {
       );
       editor.displayLayer.reset({ softWrapColumn: 20 });
       const marker = editor.getBuffer().markPosition([1, 19]);
-      const getItems = jasmine
-        .createSpy("getItems")
-        .and.callFake((layer) => [
-          { row: layer.editor.screenPositionForBufferPosition(marker.getHeadPosition()).row },
-        ]);
+      const getItems = t.mock.fn((layer) => [
+        { row: layer.editor.screenPositionForBufferPosition(marker.getHeadPosition()).row },
+      ]);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const handle = service.attach(editor);
       handle.updateSync();
@@ -584,21 +600,20 @@ describe("marker registry", () => {
       editor.getBuffer().insert([1, 0], "xx");
       lumine.views.performDocumentUpdate();
 
-      expect(editor.getScreenLineCount()).toBe(rowCount);
-      expect(handle.layerFor("a").items[0].row).toBeGreaterThan(before);
-      expect(handle.layerFor("a").items[0].row).toBe(
+      assert.equal(editor.getScreenLineCount(), rowCount);
+      assert.ok(handle.layerFor("a").items[0].row > before);
+      assert.equal(
+        handle.layerFor("a").items[0].row,
         editor.screenPositionForBufferPosition(marker.getHeadPosition()).row,
       );
     });
 
-    it("reprojects a newline edit with no folds", async () => {
+    it("reprojects a newline edit with no folds", async (t) => {
       const editor = await makeEditor();
       const marker = editor.getBuffer().markPosition([8, 0]);
-      const getItems = jasmine
-        .createSpy("getItems")
-        .and.callFake((layer) => [
-          { row: layer.editor.screenPositionForBufferPosition(marker.getHeadPosition()).row },
-        ]);
+      const getItems = t.mock.fn((layer) => [
+        { row: layer.editor.screenPositionForBufferPosition(marker.getHeadPosition()).row },
+      ]);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const handle = service.attach(editor);
       handle.updateSync();
@@ -607,39 +622,39 @@ describe("marker registry", () => {
       editor.getBuffer().insert([4, 0], "\n");
       lumine.views.performDocumentUpdate();
 
-      expect(handle.layerFor("a").items).toEqual([{ row: 9 }]);
+      assert.deepEqual(handle.layerFor("a").items, [{ row: 9 }]);
     });
 
-    it("runs initialize once per editor, however many renderers attach", async () => {
-      const initialize = jasmine.createSpy("initialize");
+    it("runs initialize once per editor, however many renderers attach", async (t) => {
+      const initialize = t.mock.fn();
       mainModule.consumeMarkerLayer({ name: "a", initialize, getItems: () => [] });
       const editor = await makeEditor();
 
       service.attach(editor);
       service.attach(editor);
 
-      expect(initialize).toHaveBeenCalledTimes(1);
+      assert.equal(initialize.mock.callCount(), 1);
     });
 
     // Every emit costs each renderer a repaint, and the busiest layers -- a
     // cursor wandering along one row -- reproduce the same items on every
     // document frame.
-    it("does not report a recompute that reproduced the same items", async () => {
-      const getItems = jasmine.createSpy("getItems").and.callFake(() => [{ row: 1 }, { row: 4 }]);
+    it("does not report a recompute that reproduced the same items", async (t) => {
+      const getItems = t.mock.fn(() => [{ row: 1 }, { row: 4 }]);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const handle = service.attach(await makeEditor());
       handle.updateSync();
       const layer = handle.layerFor("a");
       const itemsBefore = layer.items;
-      const changed = jasmine.createSpy("changed");
+      const changed = t.mock.fn();
       service.onDidChangeItems(changed);
 
       handle.updateSync();
 
-      expect(getItems.calls.count()).toBe(2);
-      expect(changed).not.toHaveBeenCalled();
+      assert.equal(getItems.mock.callCount(), 2);
+      assert.equal(changed.mock.callCount(), 0);
       // The array keeps its identity, so a renderer may cache against it.
-      expect(layer.items).toBe(itemsBefore);
+      assert.equal(layer.items, itemsBefore);
     });
 
     it("subscribes a threshold key once for the provider, not once per editor", async () => {
@@ -651,21 +666,20 @@ describe("marker registry", () => {
       const first = service.attach(await makeEditor());
       const second = service.attach(await makeEditor());
 
-      expect(mainModule.registry.limitSubs.size).toBe(1);
+      assert.equal(mainModule.registry.limitSubs.size, 1);
 
       lumine.config.set("marker.specThreshold", 7);
-      expect(first.layerFor("a").limit).toBe(7);
-      expect(second.layerFor("a").limit).toBe(7);
+      assert.equal(first.layerFor("a").limit, 7);
+      assert.equal(second.layerFor("a").limit, 7);
 
       disposable.dispose();
-      expect(mainModule.registry.limitSubs.size).toBe(0);
+      assert.ok(mainModule.registry.limitSubs.size === 0);
     });
 
-    it("keeps layer.limit current without re-running getItems", async () => {
+    it("keeps layer.limit current without re-running getItems", async (t) => {
       lumine.config.set("marker.specThreshold", 2);
-      const getItems = jasmine
-        .createSpy("getItems")
-        .and.returnValue([{ row: 0 }, { row: 3 }, { row: 6 }]);
+      const providedItems = [{ row: 0 }, { row: 3 }, { row: 6 }];
+      const getItems = t.mock.fn(() => providedItems);
       mainModule.consumeMarkerLayer({
         name: "a",
         threshold: "marker.specThreshold",
@@ -674,22 +688,22 @@ describe("marker registry", () => {
       const handle = service.attach(await makeEditor());
       handle.updateSync();
       const layer = handle.layerFor("a");
-      const changed = jasmine.createSpy("changed");
+      const changed = t.mock.fn();
       service.onDidChangeItems(changed);
 
       // Items survive full-length: the hide is each renderer's draw-time call.
-      expect(layer.items.length).toBe(3);
-      expect(layer.limit).toBe(2);
+      assert.equal(layer.items.length, 3);
+      assert.equal(layer.limit, 2);
       const scale = (s) => layer.limit && layer.items.length > layer.limit * s;
-      expect(scale(1)).toBe(true);
-      expect(scale(2)).toBe(false);
+      assert.equal(scale(1), true);
+      assert.equal(scale(2), false);
 
-      const computes = getItems.calls.count();
+      const computes = getItems.mock.callCount();
       lumine.config.set("marker.specThreshold", 5);
 
-      expect(layer.limit).toBe(5);
-      expect(changed).toHaveBeenCalled();
-      expect(getItems.calls.count()).toBe(computes);
+      assert.equal(layer.limit, 5);
+      assert.ok(changed.mock.callCount() > 0);
+      assert.equal(getItems.mock.callCount(), computes);
     });
   });
 
@@ -708,12 +722,12 @@ describe("marker registry", () => {
       const second = service.attach(editor);
 
       first.dispose();
-      expect(disposed).toBe(0);
-      expect(second.layerFor("a")).toBeDefined();
+      assert.ok(disposed === 0);
+      assert.notEqual(second.layerFor("a"), undefined);
 
       second.dispose();
-      expect(disposed).toBe(1);
-      expect(mainModule.registry.sets.size).toBe(0);
+      assert.equal(disposed, 1);
+      assert.ok(mainModule.registry.sets.size === 0);
     });
 
     it("survives a double dispose without corrupting the count", async () => {
@@ -725,19 +739,19 @@ describe("marker registry", () => {
       first.dispose();
       first.dispose();
 
-      expect(second.layerFor("a")).toBeDefined();
-      expect(mainModule.registry.sets.size).toBe(1);
+      assert.notEqual(second.layerFor("a"), undefined);
+      assert.equal(mainModule.registry.sets.size, 1);
       second.dispose();
-      expect(mainModule.registry.sets.size).toBe(0);
+      assert.ok(mainModule.registry.sets.size === 0);
     });
 
-    it("stops computing once the last handle lets go", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([]);
+    it("stops computing once the last handle lets go", async (t) => {
+      const getItems = t.mock.fn(() => []);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       const handle = service.attach(editor);
       handle.updateSync();
-      const before = getItems.calls.count();
+      const before = getItems.mock.callCount();
 
       handle.dispose();
       editor.foldBufferRange([
@@ -747,8 +761,8 @@ describe("marker registry", () => {
       lumine.views.performDocumentUpdate();
       handle.updateSync();
 
-      expect(getItems.calls.count()).toBe(before);
-      expect([...handle.layers()]).toEqual([]);
+      assert.equal(getItems.mock.callCount(), before);
+      assert.deepEqual([...handle.layers()], []);
     });
 
     it("tears the set down with the editor and leaves stale handles inert", async () => {
@@ -765,29 +779,30 @@ describe("marker registry", () => {
 
       editor.destroy();
 
-      expect(disposed).toBe(1);
-      expect(mainModule.registry.sets.size).toBe(0);
-      expect([...handle.layers()]).toEqual([]);
+      assert.equal(disposed, 1);
+      assert.ok(mainModule.registry.sets.size === 0);
+      assert.deepEqual([...handle.layers()], []);
       // A late release must not double-destroy or corrupt another editor's set.
-      expect(() => handle.dispose()).not.toThrow();
+      assert.doesNotThrow(() => handle.dispose());
     });
 
-    it("hands a computed set to a renderer attaching late, without recomputing", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([{ row: 1 }]);
+    it("hands a computed set to a renderer attaching late, without recomputing", async (t) => {
+      const providedItems = [{ row: 1 }];
+      const getItems = t.mock.fn(() => providedItems);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       const first = service.attach(editor);
       first.updateSync();
-      const computes = getItems.calls.count();
+      const computes = getItems.mock.callCount();
 
       const second = service.attach(editor);
 
-      expect(getItems.calls.count()).toBe(computes);
-      expect(second.layerFor("a").items).toEqual([{ row: 1 }]);
+      assert.equal(getItems.mock.callCount(), computes);
+      assert.deepEqual(second.layerFor("a").items, [{ row: 1 }]);
     });
 
-    it("goes inert rather than throwing when the hub deactivates first", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([]);
+    it("goes inert rather than throwing when the hub deactivates first", async (t) => {
+      const getItems = t.mock.fn(() => []);
       mainModule.consumeMarkerLayer({ name: "a", getItems });
       const editor = await makeEditor();
       const handle = service.attach(editor);
@@ -796,12 +811,12 @@ describe("marker registry", () => {
       await lumine.packages.deactivatePackage("marker");
 
       lumine.views.performDocumentUpdate();
-      expect(getItems).not.toHaveBeenCalled();
-      expect([...handle.layers()]).toEqual([]);
-      expect(() => handle.dispose()).not.toThrow();
-      expect(() => handle.updateSync()).not.toThrow();
+      assert.equal(getItems.mock.callCount(), 0);
+      assert.deepEqual([...handle.layers()], []);
+      assert.doesNotThrow(() => handle.dispose());
+      assert.doesNotThrow(() => handle.updateSync());
       // A consumer racing the teardown lands on a no-op, not an error.
-      expect([...service.attach(editor).layers()]).toEqual([]);
+      assert.deepEqual([...service.attach(editor).layers()], []);
     });
   });
 });

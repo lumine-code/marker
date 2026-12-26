@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("marker layers in editor windows", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -5,15 +7,14 @@ describe("marker layers in editor windows", () => {
   });
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("marker");
   });
   afterEach(async () => {
     await lumine.packages.deactivatePackage("marker");
     await lumine.workspace.discardEditorWindows();
   });
-  it("hosts independent layer pickers and scales a canvas for its auxiliary monitor", async () => {
+  it("hosts independent layer pickers and scales a canvas for its auxiliary monitor", async (t) => {
     const workspace = lumine.workspace;
     const first = await workspace.open();
     const extra = await workspace.openEditorWindow({ show: false });
@@ -24,17 +25,17 @@ describe("marker layers in editor windows", () => {
     const main = lumine.packages.getActivePackage("marker").mainModule;
     const local = main.pickers.get(workspace.getMainWindow()).picker;
     const remote = main.pickers.get(extra).picker;
-    expect(local.selectListHost.isVisible()).toBe(true);
-    expect(remote.selectList.getElement().ownerDocument).toBe(extra.getDocument());
+    assert.equal(local.selectListHost.isVisible(), true);
+    assert.equal(remote.selectList.getElement().ownerDocument, extra.getDocument());
     await local.selectList.setQuery("local");
     await remote.selectList.setQuery("remote");
-    expect(local.selectList.getQuery()).toBe("local");
+    assert.equal(local.selectList.getQuery(), "local");
     const canvas = extra.getDocument().createElement("canvas");
-    spyOnProperty(extra.getDocument().defaultView, "devicePixelRatio", "get").and.returnValue(2);
+    t.mock.getter(extra.getDocument().defaultView, "devicePixelRatio", () => 2);
     main.provideMarkerRegistry().resizeCanvas(canvas, 10, 20);
-    expect(canvas.width).toBe(20);
-    expect(canvas.height).toBe(40);
+    assert.equal(canvas.width, 20);
+    assert.equal(canvas.height, 40);
     await workspace.attachWindow(extra);
-    expect(main.pickers.has(extra)).toBe(false);
+    assert.equal(main.pickers.has(extra), false);
   });
 });

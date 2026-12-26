@@ -1,4 +1,7 @@
-const { MarkerStyles, drawRegions, resizeCanvas, resolveLength } = require("../lib/canvas");
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
+const { MarkerStyles, drawRegions, resizeCanvas, resolveLength } = require("../../lib/canvas");
 
 describe("canvas", () => {
   let container, sheets;
@@ -46,7 +49,7 @@ describe("canvas", () => {
 
   beforeEach(() => {
     container = document.createElement("div");
-    jasmine.attachToDOM(container);
+    globalThis.attachToDOM(container);
     sheets = [];
   });
 
@@ -58,24 +61,24 @@ describe("canvas", () => {
   });
 
   it("resolves numeric marker heights as pixels, including zero and fractional lengths", () => {
-    expect(resolveLength(4, 200, 9)).toBe(4);
-    expect(resolveLength(0.5, 200, 9)).toBe(0.5);
-    expect(resolveLength(0, 200, 9)).toBe(0);
+    assert.equal(resolveLength(4, 200, 9), 4);
+    assert.equal(resolveLength(0.5, 200, 9), 0.5);
+    assert.ok(resolveLength(0, 200, 9) === 0);
   });
 
   it("uses the fallback for nonfinite numeric marker heights", () => {
     for (const value of [NaN, Infinity, -Infinity]) {
-      expect(resolveLength(value, 200, 9)).toBe(9);
+      assert.equal(resolveLength(value, 200, 9), 9);
     }
   });
 
   it("retains CSS pixel, percentage and automatic marker-height resolution", () => {
-    expect(resolveLength("4px", 200, 9)).toBe(4);
-    expect(resolveLength("12.5%", 200, 9)).toBe(25);
-    expect(resolveLength("0px", 200, 9)).toBe(0);
-    expect(resolveLength("auto", 200, 9)).toBe(9);
-    expect(resolveLength(undefined, 200, 9)).toBe(9);
-    expect(resolveLength("invalid", 200, 9)).toBe(9);
+    assert.equal(resolveLength("4px", 200, 9), 4);
+    assert.equal(resolveLength("12.5%", 200, 9), 25);
+    assert.ok(resolveLength("0px", 200, 9) === 0);
+    assert.equal(resolveLength("auto", 200, 9), 9);
+    assert.equal(resolveLength(undefined, 200, 9), 9);
+    assert.equal(resolveLength("invalid", 200, 9), 9);
   });
 
   it("fills a marker with the colour its stylesheet gives it", () => {
@@ -84,9 +87,9 @@ describe("canvas", () => {
 
     drawRegions(canvas, styles, [{ y: 4, height: 2, className: "marker marker-a" }], 10, 100);
 
-    expect(canvas.fills.length).toBe(1);
-    expect(canvas.fills[0].color).toBe("rgb(255, 0, 0)");
-    expect(canvas.fills[0].y).toBe(4);
+    assert.equal(canvas.fills.length, 1);
+    assert.equal(canvas.fills[0].color, "rgb(255, 0, 0)");
+    assert.equal(canvas.fills[0].y, 4);
   });
 
   // Ordering is what lets one stylesheet stack layers the same way on all maps.
@@ -108,10 +111,13 @@ describe("canvas", () => {
       100,
     );
 
-    expect(canvas.fills.map((fill) => fill.color)).toEqual(["rgb(0, 0, 255)", "rgb(0, 255, 0)"]);
+    assert.deepEqual(
+      canvas.fills.map((fill) => fill.color),
+      ["rgb(0, 0, 255)", "rgb(0, 255, 0)"],
+    );
   });
 
-  it("resolves each class once while keeping equal-z regions in their original order", () => {
+  it("resolves each class once while keeping equal-z regions in their original order", (t) => {
     const byClass = {
       low: { x: 0, width: 10, minHeight: 1, color: "blue", opacity: 1, zIndex: -2 },
       a: { x: 0, width: 10, minHeight: 1, color: "red", opacity: 0.5, zIndex: 3 },
@@ -126,8 +132,8 @@ describe("canvas", () => {
       },
     };
     const styles = {
-      styleFor: jasmine.createSpy("resolve style").and.callFake((className) => byClass[className]),
-      prune: jasmine.createSpy("prune"),
+      styleFor: t.mock.fn((className) => byClass[className]),
+      prune: t.mock.fn(),
     };
     const regions = Object.freeze(
       Array.from({ length: 1000 }, (_, index) =>
@@ -142,15 +148,23 @@ describe("canvas", () => {
 
     drawRegions(canvas, styles, regions, 10, 100);
 
-    expect(styles.styleFor).toHaveBeenCalledTimes(4);
-    expect(canvas.fills.map((fill) => fill.y)).toEqual([
-      ...regions.filter((region) => region.className === "low").map((region) => region.y),
-      ...regions
-        .filter((region) => region.className === "a" || region.className === "b")
-        .map((region) => region.y),
-    ]);
-    expect(styles.prune).toHaveBeenCalledWith(new Set(["a", "low", "b", "hidden"]));
-    expect(canvas.context.globalAlpha).toBe(1);
+    assert.equal(styles.styleFor.mock.callCount(), 4);
+    assert.deepEqual(
+      canvas.fills.map((fill) => fill.y),
+      [
+        ...regions.filter((region) => region.className === "low").map((region) => region.y),
+        ...regions
+          .filter((region) => region.className === "a" || region.className === "b")
+          .map((region) => region.y),
+      ],
+    );
+    assert.ok(
+      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
+        styles.prune.mock.calls,
+        [new Set(["a", "low", "b", "hidden"])],
+      ),
+    );
+    assert.equal(canvas.context.globalAlpha, 1);
   });
 
   it("keeps every translucent overlap while avoiding repeated context state writes", () => {
@@ -181,11 +195,12 @@ describe("canvas", () => {
 
     drawRegions(canvas, styles, [region, region, region], 10, 100);
 
-    expect(canvas.fills).toEqual(
+    assert.deepEqual(
+      canvas.fills,
       Array(3).fill({ x: 2, y: 3.25, width: 4, height: 2.5, color: "red", alpha: 0.5 }),
     );
-    expect(alphaWrites).toEqual([0.5, 1]);
-    expect(colorWrites).toEqual(["red"]);
+    assert.deepEqual(alphaWrites, [0.5, 1]);
+    assert.deepEqual(colorWrites, ["red"]);
   });
 
   it("matches per-region source-over pixels for interleaved styles and repeated overlaps", () => {
@@ -234,13 +249,14 @@ describe("canvas", () => {
       );
     }
 
-    expect(
+    assert.deepEqual(
       Array.from(actual.getContext("2d").getImageData(0, 0, actual.width, actual.height).data),
-    ).toEqual(Array.from(context.getImageData(0, 0, expected.width, expected.height).data));
+      Array.from(context.getImageData(0, 0, expected.width, expected.height).data),
+    );
   });
 
-  it("draws nothing for a colourless marker and reports it once", () => {
-    spyOn(console, "warn");
+  it("draws nothing for a colourless marker and reports it once", (t) => {
+    t.mock.method(console, "warn", () => {});
     const styles = makeStyles(".marker.marker-styled { background-color: rgb(1, 2, 3); }");
     const canvas = createCanvas();
     const regions = [
@@ -251,9 +267,12 @@ describe("canvas", () => {
     drawRegions(canvas, styles, regions, 10, 100);
     drawRegions(canvas, styles, regions, 10, 100);
 
-    expect(canvas.fills.map((fill) => fill.color)).toEqual(["rgb(1, 2, 3)", "rgb(1, 2, 3)"]);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn.calls.argsFor(0)[0]).toMatch(/marker-unstyled/);
+    assert.deepEqual(
+      canvas.fills.map((fill) => fill.color),
+      ["rgb(1, 2, 3)", "rgb(1, 2, 3)"],
+    );
+    assert.equal(console.warn.mock.callCount(), 1);
+    assert.match(console.warn.mock.calls[0].arguments[0], /marker-unstyled/);
   });
 
   it("reads styles once and re-reads after an invalidation", () => {
@@ -267,14 +286,14 @@ describe("canvas", () => {
 
     styles.styleFor("marker marker-a", 10, 100);
     styles.styleFor("marker marker-a", 10, 100);
-    expect(reads).toBe(1);
+    assert.equal(reads, 1);
 
     styles.invalidate();
     styles.styleFor("marker marker-a", 10, 100);
-    expect(reads).toBe(2);
+    assert.equal(reads, 2);
   });
 
-  it("re-resolves percentage styles for every class after width or height changes", () => {
+  it("re-resolves percentage styles for every class after width or height changes", (t) => {
     const styles = makeStyles(`
       .marker.marker-a { position: absolute; width: 50%; min-height: 25%; background: red; }
       .marker.marker-b { position: absolute; width: 25%; min-height: 50%; background: blue; }
@@ -282,37 +301,37 @@ describe("canvas", () => {
     const size = (width, height) => {
       styles.element.style.cssText = `position: relative; width: ${width}px; height: ${height}px;`;
     };
-    const read = spyOn(styles, "read").and.callThrough();
+    const read = t.mock.method(styles, "read");
     size(20, 40);
-    expect(styles.styleFor("marker marker-a", 20, 40).width).toBe(10);
-    expect(styles.styleFor("marker marker-b", 20, 40).width).toBe(5);
-    expect(read).toHaveBeenCalledTimes(2);
+    assert.equal(styles.styleFor("marker marker-a", 20, 40).width, 10);
+    assert.equal(styles.styleFor("marker marker-b", 20, 40).width, 5);
+    assert.equal(read.mock.callCount(), 2);
 
     size(40, 40);
     const wideA = styles.styleFor("marker marker-a", 40, 40);
     const wideB = styles.styleFor("marker marker-b", 40, 40);
-    expect(wideA.width).toBe(20);
-    expect(wideB.width).toBe(10);
-    expect(read).toHaveBeenCalledTimes(4);
+    assert.equal(wideA.width, 20);
+    assert.equal(wideB.width, 10);
+    assert.equal(read.mock.callCount(), 4);
 
     size(40, 80);
     const tallA = styles.styleFor("marker marker-a", 40, 80);
     const tallB = styles.styleFor("marker marker-b", 40, 80);
-    expect(tallA.minHeight).toBe(20);
-    expect(tallB.minHeight).toBe(40);
-    expect(read).toHaveBeenCalledTimes(6);
+    assert.equal(tallA.minHeight, 20);
+    assert.equal(tallB.minHeight, 40);
+    assert.equal(read.mock.callCount(), 6);
 
-    expect(styles.styleFor("marker marker-a", 40, 80)).toBe(tallA);
-    expect(styles.styleFor("marker marker-b", 40, 80)).toBe(tallB);
-    expect(read).toHaveBeenCalledTimes(6);
+    assert.equal(styles.styleFor("marker marker-a", 40, 80), tallA);
+    assert.equal(styles.styleFor("marker marker-b", 40, 80), tallB);
+    assert.equal(read.mock.callCount(), 6);
   });
 
-  it("repaints resized marker geometry and prunes classes without losing the new style cache", () => {
+  it("repaints resized marker geometry and prunes classes without losing the new style cache", (t) => {
     const styles = makeStyles(`
       .marker.marker-a, .marker.marker-b { position: absolute; width: 50%; min-height: 25%; background: red; }
     `);
     const canvas = createCanvas();
-    const read = spyOn(styles, "read").and.callThrough();
+    const read = t.mock.method(styles, "read");
     styles.element.style.cssText = "position: relative; width: 20px; height: 40px;";
     drawRegions(
       canvas,
@@ -324,20 +343,23 @@ describe("canvas", () => {
       20,
       40,
     );
-    expect(canvas.fills.map(({ width, height }) => [width, height])).toEqual([
-      [10, 10],
-      [10, 10],
-    ]);
+    assert.deepEqual(
+      canvas.fills.map(({ width, height }) => [width, height]),
+      [
+        [10, 10],
+        [10, 10],
+      ],
+    );
 
     styles.element.style.cssText = "position: relative; width: 40px; height: 80px;";
     const regions = [{ y: 0, className: "marker marker-a" }];
     drawRegions(canvas, styles, regions, 40, 80);
-    expect(canvas.fills[2].width).toBe(20);
-    expect(canvas.fills[2].height).toBe(20);
-    expect([...styles.probes.keys()]).toEqual(["marker marker-a"]);
-    expect([...styles.cache.keys()]).toEqual(["marker marker-a"]);
+    assert.equal(canvas.fills[2].width, 20);
+    assert.equal(canvas.fills[2].height, 20);
+    assert.deepEqual([...styles.probes.keys()], ["marker marker-a"]);
+    assert.deepEqual([...styles.cache.keys()], ["marker marker-a"]);
     drawRegions(canvas, styles, regions, 40, 80);
-    expect(read).toHaveBeenCalledTimes(3);
+    assert.equal(read.mock.callCount(), 3);
   });
 
   // The digest exists so a restyle that misses the markers costs nothing.
@@ -347,11 +369,11 @@ describe("canvas", () => {
     const before = styles.signature(10, 100);
 
     const unrelated = styleSheet(".something-else { color: rgb(9, 9, 9); }");
-    expect(styles.signature(10, 100)).toBe(before);
+    assert.equal(styles.signature(10, 100), before);
     unrelated.remove();
 
     styleSheet(".marker.marker-a { background-color: rgb(0, 0, 255); }");
-    expect(styles.signature(10, 100)).not.toBe(before);
+    assert.notEqual(styles.signature(10, 100), before);
   });
 
   it("drops probes for classes nothing draws any more", () => {
@@ -370,10 +392,10 @@ describe("canvas", () => {
       10,
       100,
     );
-    expect(styles.probes.size).toBe(2);
+    assert.equal(styles.probes.size, 2);
 
     drawRegions(canvas, styles, [{ y: 0, height: 1, className: "marker marker-a" }], 10, 100);
 
-    expect([...styles.probes.keys()]).toEqual(["marker marker-a"]);
+    assert.deepEqual([...styles.probes.keys()], ["marker marker-a"]);
   });
 });

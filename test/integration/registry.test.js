@@ -76,7 +76,7 @@ describe("marker registry", () => {
       assert.equal(service.providers().length, 1);
 
       first.dispose();
-      assert.ok(service.providers().length === 0);
+      assert.equal(service.providers().length, 0);
     });
 
     it("removes a disposed provider's layer from every editor and says so", async (t) => {
@@ -169,7 +169,7 @@ describe("marker registry", () => {
       callbacks.get("marker.oldLimit")({ newValue: 9 });
       assert.equal(handle.layerFor("a"), replacement);
       assert.deepEqual(replacement.items, [{ row: 3 }]);
-      assert.ok(replacement.limit === 0);
+      assert.equal(replacement.limit, 0);
       assert.equal(mainModule.registry.isEnabled("a"), true);
     });
 
@@ -207,8 +207,8 @@ describe("marker registry", () => {
       );
       assert.equal(handle.layerFor("a"), undefined);
       assert.equal(mainModule.registry.providers.has("a"), false);
-      assert.ok(mainModule.registry.enabledSubs.size === 0);
-      assert.ok(mainModule.registry.limitSubs.size === 0);
+      assert.equal(mainModule.registry.enabledSubs.size, 0);
+      assert.equal(mainModule.registry.limitSubs.size, 0);
     });
 
     it("does not recompute unrelated layers when a provider is enabled", async (t) => {
@@ -381,7 +381,7 @@ describe("marker registry", () => {
 
       lumine.config.set("marker.specEnabledDup", false);
 
-      assert.ok(mainModule.registry.enabledSubs.size === 0);
+      assert.equal(mainModule.registry.enabledSubs.size, 0);
       assert.notEqual(handle.layerFor("dup"), undefined);
       assert.equal(membership.mock.callCount(), 0);
     });
@@ -673,7 +673,7 @@ describe("marker registry", () => {
       assert.equal(second.layerFor("a").limit, 7);
 
       disposable.dispose();
-      assert.ok(mainModule.registry.limitSubs.size === 0);
+      assert.equal(mainModule.registry.limitSubs.size, 0);
     });
 
     it("keeps layer.limit current without re-running getItems", async (t) => {
@@ -722,12 +722,12 @@ describe("marker registry", () => {
       const second = service.attach(editor);
 
       first.dispose();
-      assert.ok(disposed === 0);
+      assert.equal(disposed, 0);
       assert.notEqual(second.layerFor("a"), undefined);
 
       second.dispose();
       assert.equal(disposed, 1);
-      assert.ok(mainModule.registry.sets.size === 0);
+      assert.equal(mainModule.registry.sets.size, 0);
     });
 
     it("survives a double dispose without corrupting the count", async () => {
@@ -742,7 +742,7 @@ describe("marker registry", () => {
       assert.notEqual(second.layerFor("a"), undefined);
       assert.equal(mainModule.registry.sets.size, 1);
       second.dispose();
-      assert.ok(mainModule.registry.sets.size === 0);
+      assert.equal(mainModule.registry.sets.size, 0);
     });
 
     it("stops computing once the last handle lets go", async (t) => {
@@ -780,7 +780,7 @@ describe("marker registry", () => {
       editor.destroy();
 
       assert.equal(disposed, 1);
-      assert.ok(mainModule.registry.sets.size === 0);
+      assert.equal(mainModule.registry.sets.size, 0);
       assert.deepEqual([...handle.layers()], []);
       // A late release must not double-destroy or corrupt another editor's set.
       assert.doesNotThrow(() => handle.dispose());

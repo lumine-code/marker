@@ -239,10 +239,7 @@ describe("marker update scheduling", () => {
       getItems.mock.resetCalls();
       buffer.insert([0, 0], "again\n");
       drainReads();
-      assert.deepEqual(
-        getItems.mock.calls.map((call) => call.arguments),
-        [[second.layerFor("a")]],
-      );
+      assert.deepEqual(globalThis.callArgs(getItems), [[second.layerFor("a")]]);
       second.dispose();
       assert.equal(unsubscribe.mock.callCount(), 1);
     });

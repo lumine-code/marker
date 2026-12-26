@@ -350,7 +350,7 @@ describe("cursors layer", () => {
     lumine.config.set("marker.cursors.showAll", false);
     lumine.views.performDocumentUpdate();
 
-    const editors = changed.mock.calls.map((call) => call.arguments).map(([event]) => event.editor);
+    const editors = globalThis.callArgs(changed).map(([event]) => event.editor);
     assert.ok(editors.includes(editor));
     assert.ok(editors.includes(otherEditor));
     second.dispose();

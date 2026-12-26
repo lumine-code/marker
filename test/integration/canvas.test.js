@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { MarkerStyles, drawRegions, resizeCanvas, resolveLength } = require("../../lib/canvas");
 
 describe("canvas", () => {
@@ -63,7 +62,7 @@ describe("canvas", () => {
   it("resolves numeric marker heights as pixels, including zero and fractional lengths", () => {
     assert.equal(resolveLength(4, 200, 9), 4);
     assert.equal(resolveLength(0.5, 200, 9), 0.5);
-    assert.ok(resolveLength(0, 200, 9) === 0);
+    assert.equal(resolveLength(0, 200, 9), 0);
   });
 
   it("uses the fallback for nonfinite numeric marker heights", () => {
@@ -75,7 +74,7 @@ describe("canvas", () => {
   it("retains CSS pixel, percentage and automatic marker-height resolution", () => {
     assert.equal(resolveLength("4px", 200, 9), 4);
     assert.equal(resolveLength("12.5%", 200, 9), 25);
-    assert.ok(resolveLength("0px", 200, 9) === 0);
+    assert.equal(resolveLength("0px", 200, 9), 0);
     assert.equal(resolveLength("auto", 200, 9), 9);
     assert.equal(resolveLength(undefined, 200, 9), 9);
     assert.equal(resolveLength("invalid", 200, 9), 9);
@@ -158,12 +157,7 @@ describe("canvas", () => {
           .map((region) => region.y),
       ],
     );
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        styles.prune.mock.calls,
-        [new Set(["a", "low", "b", "hidden"])],
-      ),
-    );
+    globalThis.assertCalledWith(styles.prune, new Set(["a", "low", "b", "hidden"]));
     assert.equal(canvas.context.globalAlpha, 1);
   });
 

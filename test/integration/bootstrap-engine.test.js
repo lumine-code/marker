@@ -22,8 +22,9 @@ describe("marker engine module identity", () => {
   });
 
   it("registers and attaches the synchronous engine without loading compatibility modules", async () => {
+    const load = currentRequire();
     for (const name of ["cursors", "layer"]) {
-      const filename = path.join(pack.path, "lib", `${name}.js`);
+      const filename = load.resolve(`./lib/${name}.js`);
       assert.equal(
         Object.values(require.cache).some((entry) => entry?.filename === filename),
         false,
@@ -37,8 +38,8 @@ describe("marker engine module identity", () => {
     );
     const editor = await lumine.workspace.open();
     const handle = service.attach(editor);
-    const engine = currentRequire()("./lib/registry");
-    const legacy = currentRequire()("./lib/layer");
+    const engine = load("./lib/registry");
+    const legacy = load("./lib/layer");
     const set = pack.mainModule.registry.sets.get(editor);
     assert.equal(set instanceof legacy.LayerSet, true);
     assert.equal(handle.layerFor("cursors"), set.layers.get("cursors"));

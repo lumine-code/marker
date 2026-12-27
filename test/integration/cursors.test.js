@@ -202,6 +202,34 @@ describe("cursors layer", () => {
     assert.deepEqual(layer.items, [{ row: 4 }]);
   });
 
+  it("only refreshes cursor layers whose active status affects their contents", async (t) => {
+    const pane = lumine.workspace.getActivePane();
+    const hidden = service.attach(await lumine.workspace.open());
+    const outgoing = service.attach(await lumine.workspace.open());
+    t.after(() => {
+      hidden.dispose();
+      outgoing.dispose();
+    });
+    lumine.config.set("marker.cursors.inactiveShow", false);
+    const incomingUpdate = t.mock.method(layer, "update");
+    const outgoingUpdate = t.mock.method(outgoing.layerFor("cursors"), "update");
+    const hiddenUpdate = t.mock.method(hidden.layerFor("cursors"), "update");
+    pane.activateItem(editor);
+    assert.equal(incomingUpdate.mock.callCount(), 1);
+    assert.equal(outgoingUpdate.mock.callCount(), 1);
+    assert.equal(hiddenUpdate.mock.callCount(), 0);
+
+    lumine.config.set("marker.cursors.inactiveShow", true);
+    const updates = [incomingUpdate, outgoingUpdate, hiddenUpdate];
+    for (const update of updates) update.mock.resetCalls();
+    pane.activatePreviousItem();
+    assert.ok(pane.getActiveItem() !== editor);
+    assert.deepEqual(
+      updates.map((update) => update.mock.callCount()),
+      [0, 0, 0],
+    );
+  });
+
   it("preserves every blank and clipped gap before release in either direction", () => {
     editor.setText("abcdef\n\na\nab\nabcd\n\nabcdef");
     for (const [anchor, head] of [

@@ -287,6 +287,42 @@ describe("canvas", () => {
     assert.equal(reads, 2);
   });
 
+  it("mounts every new probe before reading geometry and leaves cached draws alone", (t) => {
+    const styles = makeStyles(`
+      .marker.marker-a { background: red; width: 25%; }
+      .marker.marker-b { background: green; width: 50%; }
+      .marker.marker-c { background: blue; width: 75%; }
+    `);
+    styles.element.style.cssText = "width: 20px; height: 40px;";
+    const canvas = createCanvas();
+    const regions = ["a", "b", "a", "c"].map((name, y) => ({
+      y,
+      className: `marker marker-${name}`,
+    }));
+    const reads = [];
+    const read = styles.read.bind(styles);
+    t.mock.method(styles, "read", (...args) => {
+      reads.push(styles.element.childElementCount);
+      return read(...args);
+    });
+    const probes = t.mock.method(styles, "probeFor");
+    drawRegions(canvas, styles, regions, 20, 40);
+    const first = canvas.fills.slice();
+    assert.deepEqual(
+      first.map((fill) => fill.width),
+      [5, 10, 5, 15],
+    );
+    assert.deepEqual(reads, [3, 3, 3]);
+    probes.mock.resetCalls();
+    drawRegions(canvas, styles, regions, 20, 40);
+    assert.deepEqual(canvas.fills.slice(first.length), first);
+    assert.equal(probes.mock.callCount(), 0);
+    assert.deepEqual(reads, [3, 3, 3]);
+    styles.invalidate();
+    drawRegions(canvas, styles, regions.values(), 20, 40);
+    assert.deepEqual(canvas.fills.slice(2 * first.length), first);
+  });
+
   it("re-resolves percentage styles for every class after width or height changes", (t) => {
     const styles = makeStyles(`
       .marker.marker-a { position: absolute; width: 50%; min-height: 25%; background: red; }

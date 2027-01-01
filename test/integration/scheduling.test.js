@@ -210,6 +210,40 @@ describe("marker update scheduling", () => {
       assert.deepEqual(layer.items, [{ row: 3 }]);
     });
 
+    it("retires the first layer set while changes are pending on the shared buffer", (t) => {
+      const copy = editor.copy();
+      lumine.workspace.getActivePane().splitRight({ items: [copy] });
+      const buffer = editor.getBuffer();
+      const subscribe = t.mock.method(buffer, "onDidChangeText");
+      const items = t.mock.fn(({ editor: owner }) => [{ row: owner.getLineCount() - 1 }]);
+      mainModule.consumeMarkerLayer({ name: "active", getItems: items });
+      const first = attach();
+      const second = attach(copy);
+      first.updateSync();
+      second.updateSync();
+      drainReads();
+      assert.equal(subscribe.mock.callCount(), 1);
+      const stop = t.mock.method(subscribe.mock.calls[0].result, "dispose");
+      items.mock.resetCalls();
+      buffer.insert([0, 0], "one\n");
+      editor.destroy();
+      assert.equal(first.editor, undefined);
+      first.dispose();
+      drainReads({ includeCancelled: true });
+      assert.equal(items.mock.callCount(), 1);
+      assert.ok(
+        items.mock.calls[0].arguments[0].editor === copy,
+        "only the surviving editor refreshes",
+      );
+      assert.deepEqual(second.layerFor("active").items, [{ row: 50 }]);
+      buffer.insert([0, 0], "two\n");
+      drainReads();
+      assert.deepEqual(second.layerFor("active").items, [{ row: 51 }]);
+      assert.equal(stop.mock.callCount(), 0);
+      second.dispose();
+      assert.equal(stop.mock.callCount(), 1);
+    });
+
     it("shares a buffer subscription across splits while computing each editor separately", (t) => {
       const split = editor.copy();
       lumine.workspace.getActivePane().splitRight({ items: [split] });
